@@ -26,6 +26,8 @@ object Main:
       Dom.append(document.body, Layout.page())
       Dom.on(Dom.byId("check"), "click")(start())
       Dom.on(Dom.byId("clear"), "click")(reset())
+      Dom.on(Dom.byId("elaborate"), "click")(elaborate())
+      Elab.server().foreach(offerElaboration)
     // The browser smoke test drives the page through this too, so it does not
     // have to synthesise events or know the element ids.
     // Assigned through `globalThis` rather than as a bare name: the bundle runs
@@ -66,10 +68,52 @@ object Main:
 
   private var running = false
 
+  /** Shows the source box, and checks as the release the server elaborates
+    * with: an export is accepted under its own profile and generally not under
+    * the others.
+    */
+  private def offerElaboration(info: Elab.Info): Unit =
+    Dom.setText(
+      "server",
+      s"This page is served by an elaboration server running ${info.toolchain}. Lean source entered here " +
+        "is sent to it; the export it returns appears below and is checked in this page."
+    )
+    Dom.byId("profile").value = info.profile
+    Dom.byId("elab").hidden = false
+
+  private def elaborate(): Unit =
+    if running then () else
+      running = true
+      Dom.setText("status", "elaborating")
+      Dom.setText("counts", "")
+      Dom.setText("timing", "")
+      Dom.setText("rejection", "")
+      clearRests()
+      Dom.setHtmlClass("verdict", "running")
+      // An export left from an earlier run would otherwise sit under a source
+      // it does not belong to.
+      Dom.byId("source").value = ""
+      Elab.elaborate(Dom.value("lean"))(
+        exported = text =>
+          // Into the box, so what is checked is visibly the export and the
+          // check is the same one a pasted export gets.
+          Dom.byId("source").value = text
+          running = false
+          start()
+        ,
+        failed = (status, detail) =>
+          running = false
+          Dom.setText("status", status)
+          Dom.setText("rejection", detail)
+          Dom.setHtmlClass("verdict", "error")
+      )
+
   private def reset(): Unit =
     Dom.byId("source").value = ""
+    Dom.byId("lean").value = ""
     show(Progress(ReplayTally(), 0, 0, 0L, done = false))
     Dom.setText("status", "ready")
+    clearRests()
     Dom.setHtmlClass("verdict", "idle")
 
   private def profileOf(label: String): KernelProfile =
@@ -85,6 +129,7 @@ object Main:
           Dom.setHtmlClass("verdict", "error")
         case Right(items) =>
           running = true
+          clearRests()
           val replay = new Replay(items, profile)
           val t0     = js.Date.now()
           slice(replay, ReplayTally(), t0)
@@ -103,7 +148,9 @@ object Main:
     val elapsed = (js.Date.now() - startedAt).toLong
     val done    = !replay.hasNext
     show(Progress(tally, replay.position, replay.size, elapsed, done))
-    if done then running = false
+    if done then
+      running = false
+      showRests(Rests.of(replay.environment))
     else
       val next = tally
       window.requestAnimationFrame((_: Double) => slice(replay, next, startedAt))
@@ -119,6 +166,7 @@ object Main:
         while replay.hasNext do tally = tally.add(replay.next())
         val p = Progress(tally, replay.position, replay.size, (js.Date.now() - t0).toLong, done = true)
         show(p)
+        showRests(Rests.of(replay.environment))
         js.Dynamic.literal(
           accepted = tally.accepted,
           rejected = tally.rejected,
@@ -128,6 +176,15 @@ object Main:
           ok = tally.ok,
           verdictClass = p.verdictClass
         )
+
+  private def showRests(r: Rests): Unit =
+    if hasDocument then
+      Dom.setText("axioms", r.note)
+      Dom.setHtmlClass("axioms", if r.warns then "warn" else "")
+
+  private def clearRests(): Unit =
+    Dom.setText("axioms", "")
+    Dom.setHtmlClass("axioms", "")
 
   private def show(p: Progress): Unit =
     if hasDocument then
