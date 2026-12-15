@@ -355,6 +355,11 @@ with no definition. docs/semantics.md D13 has the detail.
 `kolla.web.Layout` rather than written as markup, so the element ids the checker
 writes to are the ones that exist. Nothing leaves the page.
 
+The check runs in a worker started from the same bundle, so the page stays
+responsive and the check does not wait on animation frames, which a hidden
+page is not given. A page that cannot start a worker — one opened from a
+file, say — checks on its own thread in slices instead.
+
 Under the verdict the page names the axioms the export declares, and which
 declarations use `sorryAx`. "Accepted" does not distinguish a proof from a
 `sorry` — `theorem t (n : Nat) : n = n + 1 := sorry` is accepted — so the line
