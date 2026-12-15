@@ -27,6 +27,9 @@ object Main:
       Dom.on(Dom.byId("check"), "click")(start())
       Dom.on(Dom.byId("clear"), "click")(reset())
       Dom.on(Dom.byId("elaborate"), "click")(elaborate())
+      // A frame asked for just before the page was hidden will not come, so
+      // the check is picked up here instead of waiting to be looked at.
+      Dom.on(js.Dynamic.global.document, "visibilitychange")(if document.hidden then Dom.post(() => resume()))
       Elab.server().foreach(offerElaboration)
     // The browser smoke test drives the page through this too, so it does not
     // have to synthesise events or know the element ids.
@@ -140,6 +143,31 @@ object Main:
       try Right(ExportReader.fromString(text).items)
       catch case e: Throwable => Left(s"could not read the export: ${e.getMessage}")
 
+  /** The rest of a running check, between slices. */
+  private var pending: Option[() => Unit] = None
+
+  /** Runs what is pending, once: a frame and a message may both be on their
+    * way to it, and whichever arrives second finds nothing.
+    */
+  private def resume(): Unit =
+    val k = pending
+    pending = None
+    k.foreach(_())
+
+  /** Continues after yielding to the browser.
+    *
+    * On a visible page that is the next animation frame, which paces the work
+    * to the display. A hidden page gets no frames at all, so there the check
+    * continues from a message task; nothing is being drawn, and a check that
+    * stops when the reader looks away is one they come back to unfinished.
+    */
+  private def later(k: () => Unit): Unit =
+    pending = Some(k)
+    if document.hidden then Dom.post(() => resume())
+    else
+      window.requestAnimationFrame((_: Double) => resume())
+      ()
+
   /** One frame's worth of checking, then yield to the browser. */
   private def slice(replay: Replay, tally0: ReplayTally, startedAt: Double): Unit =
     var tally = tally0
@@ -153,7 +181,7 @@ object Main:
       showRests(Rests.of(replay.environment))
     else
       val next = tally
-      window.requestAnimationFrame((_: Double) => slice(replay, next, startedAt))
+      later(() => slice(replay, next, startedAt))
 
   /** The whole check at once, for the smoke test; returns the counts. */
   private def runToCompletion(text: String, profile: String): js.Dynamic =

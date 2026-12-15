@@ -17,6 +17,7 @@ object document extends js.Object:
   def createTextNode(text: String): js.Dynamic           = js.native
   val body: js.Dynamic                                   = js.native
   var title: String                                      = js.native
+  val hidden: Boolean                                    = js.native
 
 @js.native
 @JSGlobal("window")
@@ -50,6 +51,22 @@ object Dom:
 
   def on(e: js.Dynamic, event: String)(handler: => Unit): Unit =
     e.addEventListener(event, (_: js.Dynamic) => handler)
+
+  /** Runs `f` as a task of its own, soon, whether or not the page is visible.
+    *
+    * A message task rather than a timer: a browser slows a hidden page's
+    * timers to one a second and later one a minute, and does not slow its
+    * messages. The timer is only for a host with no `MessageChannel`.
+    */
+  def post(f: () => Unit): Unit =
+    if js.typeOf(js.Dynamic.global.MessageChannel) == "undefined" then
+      window.setTimeout(() => f(), 0)
+      ()
+    else
+      val channel = js.Dynamic.newInstance(js.Dynamic.global.MessageChannel)()
+      channel.port1.onmessage = (_: js.Dynamic) => f()
+      channel.port2.postMessage(0)
+      ()
 
   def value(id: String): String =
     val e = byId(id)
