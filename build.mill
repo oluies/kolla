@@ -113,6 +113,16 @@ object difftest extends KollaBase {
   }
 }
 
+/** The elaboration server: Lean source in, a pruned export out, and the web
+  * bundle served next to it. JVM only, because it starts Lean as a process.
+  * It needs no dependency beyond the JDK's own HTTP server.
+  */
+object elab extends KollaBase {
+  def moduleDeps = Seq(kernel.jvm)
+  def mainClass = Some("kolla.elab.Main")
+  object test extends KollaTests
+}
+
 /** The command line, on the JVM and as a native binary. */
 object cli extends Module {
   trait Shared extends KollaModule {

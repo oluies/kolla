@@ -24,6 +24,21 @@ object Layout:
       )
     )
 
+    // Shown only when `Elab.server` finds a server behind the page.
+    val elab = Dom.elem("div", id = "elab")
+    elab.hidden = true
+    val lean = Dom.elem("textarea", id = "lean")
+    lean.setAttribute("rows", "10")
+    lean.setAttribute("spellcheck", "false")
+    lean.setAttribute("placeholder", "theorem two : 1 + 1 = 2 := rfl")
+    Dom.append(
+      elab,
+      Dom.elem("p", id = "server", className = "lede"),
+      lean,
+      Dom.elem("button", id = "elaborate", text = "elaborate and check")
+    )
+    Dom.append(root, elab)
+
     val controls = Dom.elem("div", id = "controls")
     val select   = Dom.elem("select", id = "profile")
     KernelProfile.all.reverse.foreach { p =>
@@ -59,6 +74,7 @@ object Layout:
     Dom.append(progress, Dom.elem("div", id = "bar"))
     Dom.append(root, progress)
 
+    Dom.append(root, Dom.elem("pre", id = "axioms"))
     Dom.append(root, Dom.elem("pre", id = "rejection"))
     Dom.append(root, style())
     root
@@ -84,6 +100,9 @@ object Layout:
       |button { cursor: pointer; }
       |button:hover { border-color: var(--fg); }
       |textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+      |#elab { margin-bottom: 1.5rem; }
+      |#elab .lede { margin-bottom: .75rem; }
+      |#elab button { margin-top: .5rem; }
       |#verdict { display: flex; gap: 1rem; flex-wrap: wrap; margin: .75rem 0 .35rem; }
       |#verdict.accepted #status { color: var(--ok); }
       |#verdict.rejected #status, #verdict.error #status { color: var(--bad); }
@@ -92,6 +111,8 @@ object Layout:
       |#bar { height: 100%; width: 0; background: var(--fg); transition: width .1s linear; }
       |#verdict.accepted ~ #progress #bar { background: var(--ok); }
       |#verdict.rejected ~ #progress #bar { background: var(--bad); }
+      |#axioms { white-space: pre-wrap; color: var(--dim); margin: 1rem 0 0; }
+      |#axioms.warn { color: var(--bad); }
       |#rejection { white-space: pre-wrap; color: var(--bad); margin-top: 1rem; }
       |""".stripMargin
     Dom.elem("style", text = css)

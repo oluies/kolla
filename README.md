@@ -21,6 +21,7 @@ mill cli.jvm.run path/to/export.ndjson
 | `dsl` | JVM, JS, Native | term builders and the `lean"..."` interpolator |
 | `cli` | JVM, Native | the command line |
 | `web` | JS | the browser page |
+| `elab` | JVM | a local server that elaborates Lean source for the page |
 | `difftest` | JVM | the differential platform |
 
 The checking itself is `kolla.leanexport.Replay`, a pure stepper shared by all
@@ -45,7 +46,7 @@ locally:
 ```
 
 and take the dependency from your own `~/.m2`. `kernel`, `export` and `dsl` are
-the three that publish; `cli` and `web` are programs and `difftest` is a test
+the three that publish; `cli`, `web` and `elab` are programs and `difftest` is a test
 harness. When a release does happen the coordinates will be
 `io.github.oluies::kolla-kernel`, `::kolla-export` and `::kolla-dsl`, at the
 version in `publishVersion`.
@@ -353,6 +354,56 @@ with no definition. docs/semantics.md D13 has the detail.
 `mill web.js.bundle` produces a directory to serve. The page is built by
 `kolla.web.Layout` rather than written as markup, so the element ids the checker
 writes to are the ones that exist. Nothing leaves the page.
+
+The check runs in a worker started from the same bundle, so the page stays
+responsive and the check does not wait on animation frames, which a hidden
+page is not given. A page that cannot start a worker — one opened from a
+file, say — checks on its own thread in slices instead.
+
+Under the verdict the page names the axioms the export declares, and which
+declarations use `sorryAx`. "Accepted" does not distinguish a proof from a
+`sorry` — `theorem t (n : Nat) : n = n + 1 := sorry` is accepted — so the line
+that does is shown next to it.
+
+### From Lean source
+
+The page checks an export; it cannot make one. Getting from `.lean` to an
+export is elaboration — parsing, macros, tactics, instance resolution — which
+is Lean itself, and Lean v4.36.0 ships no build that runs in a browser. `elab`
+is the smallest thing that closes the gap: a local server that runs Lean and
+hands the page an export to check.
+
+```
+mill web.js.bundle
+mill show elab.assembly
+java -jar out/elab/assembly.dest/out.jar      # http://127.0.0.1:8080/
+```
+
+Run from the jar rather than with `mill elab.run`: a server never returns, and
+mill holds its build lock for as long as a `run` does, so every other mill
+command in the checkout would wait on it.
+
+Served this way the page grows a second box. Source typed there is compiled by
+`lean`, the names the resulting olean declares are read back, and `lean4export`
+writes those names and their dependencies. That pruning is what makes the
+export something a page can be handed: `theorem two : 1 + 1 = 2 := rfl` comes
+back as 36 KB and 38 declarations, and a proof by `omega` as 3.8 MB and 1,438,
+where the environment either file sees is 330 MB. The export lands in the
+ordinary box and is checked by the ordinary button, so the server is asked for
+an export and never for a verdict.
+
+It needs `elan`, and a `lean4export` built against the toolchain it elaborates
+with — by default the one `difftest` provisions under `.difftest/`; `--exporter`
+and `--toolchain` name others. A source that only imports the toolchain's own
+library works; one that imports Mathlib does not, since there is no project
+behind the request.
+
+**Elaborating Lean executes the source.** `#eval` runs with the server's
+permissions and nothing here sandboxes it, so the server is a local tool and
+not a service: it binds to loopback, and it refuses a request whose `Host` or
+`Origin` is not its own address or whose body is not `text/x-lean`, which is
+what keeps another site open in the same browser from posting to it. `--host`
+lifts the first of those and should be read as handing out a shell.
 
 ## Kernel profiles
 
