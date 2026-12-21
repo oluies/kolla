@@ -10,7 +10,7 @@ import mill.scalalib.publish.*
 
 object v {
   val scala           = "3.9.0"
-  val scalaJs         = "1.22.0"
+  val scalaJs         = "1.23.0"
   val scalaNative     = "0.5.12"
   val cats            = "2.13.0"
   val catsEffect      = "3.7.1"
